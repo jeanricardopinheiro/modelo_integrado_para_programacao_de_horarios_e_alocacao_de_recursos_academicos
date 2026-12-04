@@ -1,16 +1,25 @@
 CODIGO,SALA,TIPO,CAPACIDADE
-1,B13,SALA,30
-2,D11,LAB,30
-3,D12,LAB,30
-4,D25,SALA,30
-5,E12,LAB,30
-6,E16,LAB,30
-7,F21,LAB,30
-8,F41,LAB,30
-9,F46,LAB,30
-10,F51,SALA,30
-11,F55,LAB,30
-12,F56,SALA,30
-13,F61,SALA,30
-14,F63,LAB,30
-15,F65,SALA,
+1,B12,sala,30
+2,B13,sala,25
+3,D24,sala,25
+4,D25,sala,25
+5,D26,sala,50
+6,E21,sala,35
+7,E22,sala,28
+8,E23,sala,28
+9,E24,sala,28
+10,F56,sala,28
+11,F61,sala,31
+12,F62,sala,44
+13,F65,sala,53
+14,F66,sala,30
+15,F63 - Lab. Metrologia,lab metrologia,30
+16,F56 - Lab. Hardware,lab hardwere,37
+17,D23 - pdagógico,pedagógico,25
+18,B11 - estudo,estudo,30
+19,D27 - audio-visual,audio-visual,23
+20,F41 - Lab Informática,lab informatica,24
+21,F51 - Lab Informática,lab informatica,20
+22,F52 - Lab Informática,lab informatica,40
+23,F53 - Lab Informática,lab informatica,38
+24,F55 - Lab Informática,lab informatica,36

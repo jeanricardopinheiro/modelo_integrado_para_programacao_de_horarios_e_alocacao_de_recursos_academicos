@@ -1,6 +1,8 @@
 using CSV
 using DataFrames
 using REPL.TerminalMenus
+include("pre_process.jl")
+
 
 function busca_de_arquivo()
     pasta = "planilhas_drive"
@@ -72,20 +74,20 @@ end
     else
         println("Arquivo não encontrado.")
         exit()
-    end 
-    
+    end
+
     return caminho
 end=#
 
-function ler_parametros(caminho)
+function ler_parametros(caminho, escolha)
     dados = DataFrame(CSV.File(caminho))
     valores = Dict{String, Any}()
 
     for linha in eachrow(dados)
 
         nome = String(linha.NOME)
-        tipo = linha.TIPO
-        valor = linha.VALOR
+        tipo = String(linha.TIPO)
+        valor = String(linha.VALOR)
 
         if tipo == "scalar"
 
@@ -104,20 +106,29 @@ function ler_parametros(caminho)
 
         elseif tipo == "matrix_of_vector"
 
-            linhas_str  = split(valor, ';')                      # cada linha = um dia
+            linhas_str  = split(valor, ';')                       # cada linha = um dia
             n_linhas    = length(linhas_str)                      # D
-            n_colunas   = length(split(linhas_str[1], ','))        # P
+            n_colunas   = length(split(linhas_str[1], ','))       # T (turnos)
 
             matriz = Matrix{Vector{Int}}(undef, n_linhas, n_colunas)
 
             for (d, linha_str) in enumerate(linhas_str)
                 colunas_str = split(linha_str, ',')
-                for (p, elemento) in enumerate(colunas_str)
-                    matriz[d, p] = parse.(Int, split(elemento))
+                for (t, elemento) in enumerate(colunas_str)
+                    matriz[d, t] = parse.(Int, split(elemento))
                 end
             end
 
             valores[nome] = matriz
+
+        elseif tipo == "patterns"
+
+            # Padrões informados por UC. UCs separadas por ';', padrões por ',', blocos por espaço.
+            # Ex.: "4,2 2,1 3;2,1 1;..."  -> UC1: [4] [2,2] [1,3] ; UC2: [2] [1,1] ; ...
+            valores[nome] = [
+                [parse.(Int, split(padrao)) for padrao in split(parte, ',')]
+                for parte in split(valor, ';')
+            ]
 
         else
 
@@ -127,35 +138,63 @@ function ler_parametros(caminho)
     end
 
     println("\nLENDO DADOS - ENTRADA\n")
-
-    println("p = ", valores["p"])
-    println("u = ", valores["u"])
-    println("g = ", valores["g"])
-    println("s = ", valores["s"])
-    println("d = ", valores["d"])
-    println("h = ", valores["h"])
-    println("t = ", valores["t"])
-    println("gt = ", valores["gt"])
-    println("hd = ", valores["hd"])
-    println("hdt = ", valores["hdt"])
-    println("up = ", valores["up"])
-    println("ug = ", valores["ug"])
-    println("ut = ", valores["ut"])
-    println("s = ", valores["s"])
-    println("su = ", valores["su"])
-    println("lmax = ", valores["lmax"])
-    println("nt = ", valores["nt"])
-    println("hld = ", valores["hld"])
-    println("hfd1 = ", valores["hfd1"])
-    println("vu = ", valores["vu"])
-    println("qs = ", valores["qs"])
-    println("hu = ", valores["hu"])
-
+    for chave in sort(collect(keys(valores)))
+        println(chave, " = ", valores[chave])
+    end
     println("\n")
 
-    return valores["p"], valores["u"], valores["g"], valores["s"], valores["d"],
-           valores["h"], valores["t"], valores["gt"], valores["hd"], valores["hdt"], valores["up"],
-           valores["ug"], valores["ut"], valores["su"], valores["lmax"],valores["nt"],
-           valores["hld"], valores["hfd1"], valores["vu"], valores["qs"], valores["hu"];
+    # exige só o que o solver escolhido realmente usa
+    obrigatorios = escolha == "solver3" ?
+        ["p","u","g","s","d","h","t","hd","hdt","up","ug","ut","su","lmax","nt","vu","hu","qs","hld","hfd1","l","sl"] :
+        ["p","u","g","s","d","h","t","gt","hd","hdt","up","ug","ut","su","lmax","nt","hld","hfd1","vu","qs","hu"]
+    faltando = [k for k in obrigatorios if !haskey(valores, k)]
+    isempty(faltando) || error("Faltam linhas na planilha de entrada: $(join(faltando, ", "))")
 
+    validarEstrutura(valores)
+    avisos = validarDados(valores)
+    if !isempty(avisos)
+        println("AVISOS SOBRE OS DADOS DE ENTRADA:")
+        for a in avisos
+            println("  - ", a)
+        end
+        println()
+    end
+
+    if escolha == "solver1" || escolha == "solver2"
+
+        return ParametrosSolver1(
+            P = valores["p"],     U = valores["u"],     G = valores["g"],
+            S = valores["s"],     D = valores["d"],     H = valores["h"],
+            T = valores["t"],     Gt = valores["gt"],   Hd = valores["hd"],
+            Hdt = valores["hdt"], Up = valores["up"],   Ug = valores["ug"],
+            Ut = valores["ut"],   Su = valores["su"],   Lmax = valores["lmax"],
+            Nt = valores["nt"],   hld = valores["hld"], hfd1 = valores["hfd1"],
+            Vu = valores["vu"],   Qs = valores["qs"],   Hu = valores["hu"],
+        )
+
+    elseif escolha == "solver3"
+
+        pre = preprocessar(valores; bmax = get(valores, "bmax", 4))
+
+        println("Padrões por UC: ", [length(r) for r in pre.Ru])
+        println("Variáveis v: ", sum(length(inicios) for inicios in values(pre.J)), " (combinações bloco x dia x início)")
+
+        return ParametrosSolver3(
+            P = valores["p"],   U = valores["u"],   G = valores["g"],
+            S = valores["s"],   L = pre.L,          D = valores["d"],
+            H = valores["h"],   T = valores["t"],
+            Up = valores["up"], Ug = valores["ug"], Ut = valores["ut"],
+            Hd = valores["hd"], Hdt = valores["hdt"],
+            Su = valores["su"], Lmax = valores["lmax"], Nt = valores["nt"],
+            Vu = valores["vu"], Hu = valores["hu"], Qs = valores["qs"],
+            tu = pre.tu,   Sl = pre.Sl,   Ru = pre.Ru,   J = pre.J,
+            W = pre.W,     Cobre = pre.Cobre, Cus = pre.Cus, Bul = pre.Bul,
+            Ir = pre.Ir,   Aup = pre.Aup, Aug = pre.Aug,
+        )
+
+    else
+
+        error("Solver inválido: $escolha")
+
+    end
 end
